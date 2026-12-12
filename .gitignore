@@ -1,0 +1,5 @@
+node_modules/
+client/dist/
+server/benchmark-results.json
+.env
+.DS_Store
