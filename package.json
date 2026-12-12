@@ -1,0 +1,14 @@
+{
+  "name": "team15-cache-policy-analyzer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Team 15 CachePolicyAnalyzer — CDN edge video thumbnail cache simulator & benchmark suite",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "test": "npm --prefix server test",
+    "test:api": "npm --prefix server run test:api",
+    "benchmark": "npm --prefix server run benchmark",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start"
+  }
+}
