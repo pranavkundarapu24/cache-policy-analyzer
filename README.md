@@ -6,7 +6,7 @@
 Team Members 
 
 K.Pranav Kumar (24311a05hu),
-Sonu Varma Reddy Ponnala (24311a0571)
+Sonu Varma Reddy Ponnala (24311a0571),
 K.Dilip Reddy (24311a05f1)
 ---
 
