@@ -124,11 +124,11 @@ When `client/dist` is built, the Express server automatically serves the React U
 Measured live against the backend engine (`N = 20,000` requests for scenarios 1–2, `N = 6,000` for edge case 3, `capacity = 50`, `catalog = 1,000`). Run `npm run benchmark` from the repository root to re-verify or refresh:
 
 <!-- BENCHMARK_TABLE_START -->
-| Workload (`cap = 50`) | FIFO Hit Rate | LRU Hit Rate | LFU Hit Rate | Winner & Measured Gap |
+| Workload (cap = 50) | FIFO Hit Rate | LRU Hit Rate | LFU Hit Rate | Winner & Measured Gap |
 | --- | --- | --- | --- | --- |
-| 1. Recency-Biased CDN Browsing (`N = 20,000`) | 68.42% (13,684 hits) | **78.04%** (15,608 hits) | 6.55% (1,311 hits) | **LRU** (+9.62% pts vs. FIFO) |
-| 2. Skewed / Zipfian Trending Catalog (`N = 20,000`) | 47.29% (9,458 hits) | 52.99% (10,598 hits) | **61.12%** (12,224 hits) | **LFU** (+13.83% pts vs. FIFO) |
-| 3. Edge Case: Yesterday's Viral Hit Gone Cold (`N = 6,000`) | 98.83% (5,930 hits) | **98.83%** (5,930 hits) | 66.83% (4,010 hits) | **LRU** (+32.00% pts vs. LFU) |
+| 1. Recency-Biased CDN Browsing (Sliding Active Window) (`N = 20,000`) | 68.42% (13,684 hits) | 78.04% (15,608 hits) | 6.55% (1,311 hits) | **LRU** (+9.62% pts vs. FIFO) |
+| 2. Skewed / Zipfian Trending Catalog + Deep-Scroll Scans (`N = 20,000`) | 47.29% (9,458 hits) | 52.99% (10,598 hits) | 61.12% (12,224 hits) | **LFU** (+13.83% pts vs. FIFO) |
+| 3. Edge Case: Yesterday’s Viral Hit Gone Cold (`N = 6,000`) | 98.83% (5,930 hits) | 98.83% (5,930 hits) | 66.83% (4,010 hits) | **LRU** (+32% pts vs. LFU) |
 <!-- BENCHMARK_TABLE_END -->
 
 ---
