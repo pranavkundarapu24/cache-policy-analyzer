@@ -2,6 +2,7 @@
 
 **Story:** CDN edge cache serving video thumbnails (Hotstar / Netflix-style)  
 **Stack:** Node.js + Express backend, React + Vite frontend
+
 Team Members 
 K.Pranav Kumar (24311a05hu)
 Sonu Varma Reddy Ponnala (24311a0571)
