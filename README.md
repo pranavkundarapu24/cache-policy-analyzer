@@ -3,11 +3,14 @@
 **Story:** CDN edge cache serving video thumbnails (Hotstar / Netflix-style)  
 **Stack:** Node.js + Express backend, React + Vite frontend
 
-Team Members 
+Team Members
 
-K.Pranav Kumar (24311a05hu),
-Sonu Varma Reddy Ponnala (24311a0571),
+K.Pranav Kumar (24311a05hu)
+
+Sonu Varma Reddy Ponnala (24311a0571)
+
 K.Dilip Reddy (24311a05f1)
+
 ---
 
 ## 1. Problem Statement
