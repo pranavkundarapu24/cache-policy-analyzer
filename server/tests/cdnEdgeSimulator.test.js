@@ -83,3 +83,36 @@ test('runCdnEdgeComparison evaluates FIFO, LRU, and LFU fairly on the same seque
     assert.equal(Number((policy.hitRate + policy.missRate).toFixed(1)), 100);
   }
 });
+
+test('Manual mode single-thumbnail requests insert only one item and repeated requests hit', () => {
+  // 1st manual request for a single thumbnail with capacity 4
+  const step1 = runCdnEdgeComparison(4, ['kalki-2898']);
+  for (const policyName of ['FIFO', 'LRU', 'LFU']) {
+    const res = step1.results[policyName];
+    assert.equal(res.totalRequests, 1);
+    assert.equal(res.hits, 0);
+    assert.equal(res.misses, 1);
+    assert.equal(res.originRequests, 1);
+    assert.equal(res.evictionCount, 0);
+    assert.equal(res.finalCache.length, 1);
+    assert.equal(res.finalCache[0].key, 'kalki-2898');
+    assert.equal(res.trace[0].outcome, 'miss');
+  }
+
+  // 2nd manual request for the same thumbnail must produce a cache hit and keep size 1
+  const step2 = runCdnEdgeComparison(4, ['kalki-2898', 'kalki-2898']);
+  for (const policyName of ['FIFO', 'LRU', 'LFU']) {
+    const res = step2.results[policyName];
+    assert.equal(res.totalRequests, 2);
+    assert.equal(res.hits, 1);
+    assert.equal(res.misses, 1);
+    assert.equal(res.hitRate, 50);
+    assert.equal(res.missRate, 50);
+    assert.equal(res.originRequests, 1);
+    assert.equal(res.evictionCount, 0);
+    assert.equal(res.finalCache.length, 1);
+    assert.equal(res.trace[1].outcome, 'hit');
+    assert.equal(res.originBandwidthSavedKB, 162);
+  }
+  assert.equal(step2.results.LFU.finalCache[0].freq, 2);
+});

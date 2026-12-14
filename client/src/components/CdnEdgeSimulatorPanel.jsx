@@ -105,6 +105,7 @@ function computeStatsUpToCursor(trace, cursor) {
 }
 
 export default function CdnEdgeSimulatorPanel() {
+  const [mode, setMode] = useState('auto'); // 'auto' | 'manual'
   const [catalog, setCatalog] = useState([]);
   const [categories, setCategories] = useState(['All']);
   const [profiles, setProfiles] = useState([]);
@@ -114,11 +115,19 @@ export default function CdnEdgeSimulatorPanel() {
   const [activePolicy, setActivePolicy] = useState('LRU');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
+  // Automatic Mode state
   const [workload, setWorkload] = useState(null);
   const [simulation, setSimulation] = useState(null);
   const [cursor, setCursor] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
   const [speedMs, setSpeedMs] = useState(750);
+
+  // Manual Mode state
+  const [selectedVideoId, setSelectedVideoId] = useState(null);
+  const [manualRequests, setManualRequests] = useState([]);
+  const [manualSimulation, setManualSimulation] = useState(null);
+  const [manualSubmitting, setManualSubmitting] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -191,20 +200,20 @@ export default function CdnEdgeSimulatorPanel() {
     };
   }, []);
 
-  const totalSteps = workload?.requests?.length || 0;
+  const autoTotalSteps = workload?.requests?.length || 0;
 
-  // Simulation playback timer
+  // Automatic Mode playback timer
   useEffect(() => {
-    if (!isRunning || !simulation || totalSteps === 0) return undefined;
-    if (cursor >= totalSteps) {
+    if (mode !== 'auto' || !isRunning || !simulation || autoTotalSteps === 0) return undefined;
+    if (cursor >= autoTotalSteps) {
       setIsRunning(false);
       return undefined;
     }
 
     const timer = setTimeout(() => {
       setCursor((prev) => {
-        const next = Math.min(totalSteps, prev + 1);
-        if (next >= totalSteps) {
+        const next = Math.min(autoTotalSteps, prev + 1);
+        if (next >= autoTotalSteps) {
           setIsRunning(false);
         }
         return next;
@@ -212,14 +221,36 @@ export default function CdnEdgeSimulatorPanel() {
     }, speedMs);
 
     return () => clearTimeout(timer);
-  }, [isRunning, cursor, totalSteps, speedMs, simulation]);
+  }, [mode, isRunning, cursor, autoTotalSteps, speedMs, simulation]);
+
+  const handleModeChange = (nextMode) => {
+    if (nextMode === mode) return;
+    setIsRunning(false);
+    setError('');
+    setMode(nextMode);
+  };
 
   const handleCapacityChange = async (newCapValue) => {
     const parsed = Math.max(1, Math.min(12, Number(newCapValue) || 1));
     setCapacity(parsed);
-    if (!workload?.sequence?.length) return;
     setIsRunning(false);
     setError('');
+
+    if (mode === 'manual') {
+      if (manualRequests.length === 0) return;
+      try {
+        const sim = await runCdnSimulation({
+          capacity: parsed,
+          sequence: manualRequests.map((r) => r.videoId),
+        });
+        setManualSimulation(sim);
+      } catch (err) {
+        setError(err.message || 'Failed to update cache capacity.');
+      }
+      return;
+    }
+
+    if (!workload?.sequence?.length) return;
     try {
       const sim = await runCdnSimulation({
         capacity: parsed,
@@ -243,22 +274,29 @@ export default function CdnEdgeSimulatorPanel() {
 
   const handleReset = () => {
     setIsRunning(false);
+    setError('');
+    if (mode === 'manual') {
+      setManualRequests([]);
+      setManualSimulation(null);
+      return;
+    }
     setCursor(0);
   };
 
   const handleStepForward = () => {
-    if (!simulation || cursor >= totalSteps) return;
+    if (!simulation || cursor >= autoTotalSteps) return;
     setIsRunning(false);
-    setCursor((prev) => Math.min(totalSteps, prev + 1));
+    setCursor((prev) => Math.min(autoTotalSteps, prev + 1));
   };
 
   const handleFinishAll = () => {
     if (!simulation) return;
     setIsRunning(false);
-    setCursor(totalSteps);
+    setCursor(autoTotalSteps);
   };
 
-  const handleManualRequest = async (video) => {
+  // Automatic Mode quick manual append (preserves existing behavior)
+  const handleAutoGalleryRequest = async (video) => {
     if (!workload) return;
     setIsRunning(false);
     const nextStep = workload.requests.length + 1;
@@ -289,9 +327,49 @@ export default function CdnEdgeSimulatorPanel() {
     }
   };
 
-  const activeTrace = simulation?.results?.[activePolicy]?.trace || [];
-  const currentStepData = cursor > 0 ? activeTrace[cursor - 1] : null;
-  const currentRequest = cursor > 0 ? workload?.requests?.[cursor - 1] : null;
+  // Manual Mode: single-thumbnail request using backend FIFO/LRU/LFU simulation
+  const handleManualModeRequest = async () => {
+    if (!selectedVideoId || manualSubmitting) return;
+    const selectedVideo = catalogById[selectedVideoId];
+    if (!selectedVideo) return;
+
+    setManualSubmitting(true);
+    setError('');
+
+    const nextStep = manualRequests.length + 1;
+    const newReq = {
+      step: nextStep,
+      videoId: selectedVideoId,
+      userId: 'user_manual',
+      location: 'Manual Selection Mode',
+      trafficType: 'Manual Request',
+    };
+    const nextRequests = [...manualRequests, newReq];
+    const nextSequence = nextRequests.map((r) => r.videoId);
+
+    try {
+      const sim = await runCdnSimulation({
+        capacity,
+        sequence: nextSequence,
+      });
+      setManualRequests(nextRequests);
+      setManualSimulation(sim);
+    } catch (err) {
+      setError(err.message || 'Failed to process manual thumbnail request.');
+    } finally {
+      setManualSubmitting(false);
+    }
+  };
+
+  // Unified active view values derived from current mode
+  const activeSimulation = mode === 'manual' ? manualSimulation : simulation;
+  const activeRequestsList = mode === 'manual' ? manualRequests : workload?.requests || [];
+  const activeCursor = mode === 'manual' ? manualRequests.length : cursor;
+  const totalSteps = mode === 'manual' ? manualRequests.length : autoTotalSteps;
+
+  const activeTrace = activeSimulation?.results?.[activePolicy]?.trace || [];
+  const currentStepData = activeCursor > 0 ? activeTrace[activeCursor - 1] : null;
+  const currentRequest = activeCursor > 0 ? activeRequestsList[activeCursor - 1] : null;
   const currentVideo = currentRequest ? catalogById[currentRequest.videoId] : null;
   const currentCacheEntries = currentStepData?.cacheState || [];
   const cachedKeySet = useMemo(
@@ -301,34 +379,34 @@ export default function CdnEdgeSimulatorPanel() {
 
   // Recent eviction (either current step or last step that had an eviction)
   const lastEvictionStep = useMemo(() => {
-    for (let i = Math.min(cursor, activeTrace.length) - 1; i >= 0; i -= 1) {
+    for (let i = Math.min(activeCursor, activeTrace.length) - 1; i >= 0; i -= 1) {
       if (activeTrace[i].evicted !== null) {
         return activeTrace[i];
       }
     }
     return null;
-  }, [activeTrace, cursor]);
+  }, [activeTrace, activeCursor]);
 
   const statsByPolicy = useMemo(() => {
     const out = {};
     for (const p of POLICIES) {
-      const trace = simulation?.results?.[p]?.trace || [];
-      out[p] = computeStatsUpToCursor(trace, cursor);
+      const trace = activeSimulation?.results?.[p]?.trace || [];
+      out[p] = computeStatsUpToCursor(trace, activeCursor);
     }
     return out;
-  }, [simulation, cursor]);
+  }, [activeSimulation, activeCursor]);
 
   const tracesByPolicy = useMemo(
     () => ({
-      FIFO: simulation?.results?.FIFO?.trace || [],
-      LRU: simulation?.results?.LRU?.trace || [],
-      LFU: simulation?.results?.LFU?.trace || [],
+      FIFO: activeSimulation?.results?.FIFO?.trace || [],
+      LRU: activeSimulation?.results?.LRU?.trace || [],
+      LFU: activeSimulation?.results?.LFU?.trace || [],
     }),
-    [simulation],
+    [activeSimulation],
   );
 
   const leaderPolicy = useMemo(() => {
-    if (cursor === 0) return null;
+    if (activeCursor === 0) return null;
     return [...POLICIES].sort((a, b) => {
       const sa = statsByPolicy[a];
       const sb = statsByPolicy[b];
@@ -338,19 +416,21 @@ export default function CdnEdgeSimulatorPanel() {
       }
       return sa.evictionCount - sb.evictionCount;
     })[0];
-  }, [statsByPolicy, cursor]);
+  }, [statsByPolicy, activeCursor]);
 
   const recentFeedItems = useMemo(() => {
-    if (!workload?.requests || cursor === 0) return [];
-    const slice = workload.requests.slice(Math.max(0, cursor - 25), cursor);
-    return slice.reverse();
-  }, [workload, cursor]);
+    if (activeCursor === 0) return [];
+    const startIdx = mode === 'manual' ? 0 : Math.max(0, activeCursor - 25);
+    const slice = activeRequestsList.slice(startIdx, activeCursor);
+    return [...slice].reverse();
+  }, [activeRequestsList, activeCursor, mode]);
 
   const filteredCatalog = useMemo(() => {
     if (selectedCategory === 'All') return catalog;
     return catalog.filter((item) => item.category === selectedCategory);
   }, [catalog, selectedCategory]);
 
+  const selectedManualVideo = selectedVideoId ? catalogById[selectedVideoId] : null;
   const activeStats = statsByPolicy[activePolicy];
   const isMiss = currentStepData?.outcome === 'miss';
   const isHit = currentStepData?.outcome === 'hit';
@@ -368,14 +448,21 @@ export default function CdnEdgeSimulatorPanel() {
           </p>
         </div>
         <div className="cdn-progress-pill">
-          <span>Stream Progress</span>
+          <span>{mode === 'manual' ? 'Manual Mode Requests' : 'Stream Progress'}</span>
           <strong>
-            {cursor} / {totalSteps} requests
+            {mode === 'manual'
+              ? `${activeCursor} request${activeCursor === 1 ? '' : 's'} sent`
+              : `${activeCursor} / ${totalSteps} requests`}
           </strong>
           <div className="cdn-progress-track">
             <div
               className="cdn-progress-fill"
-              style={{ width: `${totalSteps ? (cursor / totalSteps) * 100 : 0}%` }}
+              style={{
+                width:
+                  mode === 'manual'
+                    ? `${activeCursor > 0 ? 100 : 0}%`
+                    : `${totalSteps ? (activeCursor / totalSteps) * 100 : 0}%`,
+              }}
             />
           </div>
         </div>
@@ -385,59 +472,151 @@ export default function CdnEdgeSimulatorPanel() {
 
       {/* Controls Bar */}
       <div className="cdn-controls-panel">
-        <div className="cdn-playback-actions">
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={loading || !simulation}
-            onClick={() => {
-              if (cursor >= totalSteps) {
-                setCursor(0);
-                setIsRunning(true);
-              } else {
-                setIsRunning((r) => !r);
-              }
-            }}
-          >
-            {isRunning ? 'Pause Simulation' : cursor >= totalSteps ? 'Replay Simulation' : cursor > 0 ? 'Resume Simulation' : 'Start Simulation'}
-          </button>
-
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={loading || !simulation || cursor >= totalSteps}
-            onClick={handleStepForward}
-          >
-            Step +1
-          </button>
-
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={loading || !simulation || cursor >= totalSteps}
-            onClick={handleFinishAll}
-          >
-            Run All ({totalSteps})
-          </button>
-
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={loading || !simulation}
-            onClick={handleReset}
-          >
-            Reset
-          </button>
-
-          <button
-            type="button"
-            className="btn-accent"
-            disabled={loading}
-            onClick={handleGenerateWorkload}
-          >
-            Generate Another Workload
-          </button>
+        <div className="mode-switcher-row">
+          <div className="mode-switcher-label">
+            <strong>Simulation Mode</strong>
+            <span className="muted">
+              {mode === 'auto'
+                ? 'Automatic Mode generates realistic user traffic and streams requests continuously.'
+                : 'Manual Mode lets you click any thumbnail in the gallery and send one request at a time.'}
+            </span>
+          </div>
+          <div className="mode-toggle" role="tablist" aria-label="Simulation Mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'auto'}
+              className={mode === 'auto' ? 'mode-btn active' : 'mode-btn'}
+              onClick={() => handleModeChange('auto')}
+            >
+              Automatic Mode
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'manual'}
+              className={mode === 'manual' ? 'mode-btn active' : 'mode-btn'}
+              onClick={() => handleModeChange('manual')}
+            >
+              Manual Mode
+            </button>
+          </div>
         </div>
+
+        {mode === 'auto' ? (
+          <div className="cdn-playback-actions">
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={loading || !simulation}
+              onClick={() => {
+                if (cursor >= autoTotalSteps) {
+                  setCursor(0);
+                  setIsRunning(true);
+                } else {
+                  setIsRunning((r) => !r);
+                }
+              }}
+            >
+              {isRunning
+                ? 'Pause Simulation'
+                : cursor >= autoTotalSteps
+                  ? 'Replay Simulation'
+                  : cursor > 0
+                    ? 'Resume Simulation'
+                    : 'Start Simulation'}
+            </button>
+
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={loading || !simulation || cursor >= autoTotalSteps}
+              onClick={handleStepForward}
+            >
+              Step +1
+            </button>
+
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={loading || !simulation || cursor >= autoTotalSteps}
+              onClick={handleFinishAll}
+            >
+              Run All ({autoTotalSteps})
+            </button>
+
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={loading || !simulation}
+              onClick={handleReset}
+            >
+              Reset
+            </button>
+
+            <button
+              type="button"
+              className="btn-accent"
+              disabled={loading}
+              onClick={handleGenerateWorkload}
+            >
+              Generate Another Workload
+            </button>
+          </div>
+        ) : (
+          <div className="manual-action-bar">
+            <div className="manual-selected-summary">
+              {selectedManualVideo ? (
+                <>
+                  <div className="manual-mini-thumb-wrap">
+                    <ThumbnailImage video={selectedManualVideo} className="manual-mini-thumb" />
+                  </div>
+                  <div>
+                    <div className="manual-selected-label">Selected Thumbnail</div>
+                    <div className="manual-selected-title">{selectedManualVideo.title}</div>
+                    <div className="manual-selected-meta">
+                      <code>{selectedManualVideo.id}</code> · {selectedManualVideo.category} ·{' '}
+                      <span
+                        className={`cache-status-pill ${
+                          cachedKeySet.has(selectedManualVideo.id) ? 'status-cached' : 'status-uncached'
+                        }`}
+                      >
+                        {cachedKeySet.has(selectedManualVideo.id) ? 'Cached' : 'Not Cached'}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="manual-empty-selection">
+                  <strong>No thumbnail selected</strong>
+                  <span className="muted">
+                    Click any thumbnail card in the gallery below to select it, then click{' '}
+                    <strong>Request Thumbnail</strong>.
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="manual-action-buttons">
+              <button
+                type="button"
+                className="btn-primary btn-request-prominent"
+                disabled={!selectedManualVideo || manualSubmitting}
+                onClick={handleManualModeRequest}
+              >
+                {manualSubmitting ? 'Requesting...' : 'Request Thumbnail'}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={manualSubmitting || (manualRequests.length === 0 && !selectedVideoId)}
+                onClick={handleReset}
+              >
+                Reset Cache & History
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="cdn-settings-grid">
           <label className="field">
@@ -457,34 +636,6 @@ export default function CdnEdgeSimulatorPanel() {
           </label>
 
           <label className="field">
-            <span>Workload Pattern</span>
-            <select
-              value={selectedProfile}
-              onChange={(e) => setSelectedProfile(e.target.value)}
-            >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field">
-            <span>Requests in Stream</span>
-            <select
-              value={requestCount}
-              onChange={(e) => setRequestCount(Number(e.target.value))}
-            >
-              {[50, 80, 120, 160].map((n) => (
-                <option key={n} value={n}>
-                  {n} requests
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field">
             <span>Edge Cache Capacity: <strong>{capacity} thumbnails</strong></span>
             <input
               type="range"
@@ -495,21 +646,53 @@ export default function CdnEdgeSimulatorPanel() {
             />
           </label>
 
-          <label className="field">
-            <span>Simulation Speed</span>
-            <div className="segmented-control">
-              {SPEED_OPTIONS.map((opt) => (
-                <button
-                  key={opt.label}
-                  type="button"
-                  className={speedMs === opt.ms ? 'seg-btn active' : 'seg-btn'}
-                  onClick={() => setSpeedMs(opt.ms)}
+          {mode === 'auto' && (
+            <>
+              <label className="field">
+                <span>Workload Pattern</span>
+                <select
+                  value={selectedProfile}
+                  onChange={(e) => setSelectedProfile(e.target.value)}
                 >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </label>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field">
+                <span>Requests in Stream</span>
+                <select
+                  value={requestCount}
+                  onChange={(e) => setRequestCount(Number(e.target.value))}
+                >
+                  {[50, 80, 120, 160].map((n) => (
+                    <option key={n} value={n}>
+                      {n} requests
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field">
+                <span>Simulation Speed</span>
+                <div className="segmented-control">
+                  {SPEED_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      className={speedMs === opt.ms ? 'seg-btn active' : 'seg-btn'}
+                      onClick={() => setSpeedMs(opt.ms)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </label>
+            </>
+          )}
         </div>
       </div>
 
@@ -537,7 +720,17 @@ export default function CdnEdgeSimulatorPanel() {
             </div>
           ) : (
             <div className="pipeline-empty">
-              Press <strong>Start Simulation</strong> or <strong>Step +1</strong> to begin streaming thumbnail requests.
+              {mode === 'manual' ? (
+                <>
+                  Select a thumbnail from the gallery below and click{' '}
+                  <strong>Request Thumbnail</strong> to test one edge request.
+                </>
+              ) : (
+                <>
+                  Press <strong>Start Simulation</strong> or <strong>Step +1</strong> to begin
+                  streaming thumbnail requests.
+                </>
+              )}
             </div>
           )}
         </div>
@@ -567,7 +760,7 @@ export default function CdnEdgeSimulatorPanel() {
               )}
               <div className="cross-policy-strip">
                 {POLICIES.map((p) => {
-                  const pStep = tracesByPolicy[p]?.[cursor - 1];
+                  const pStep = tracesByPolicy[p]?.[activeCursor - 1];
                   if (!pStep) return null;
                   return (
                     <span
@@ -717,23 +910,32 @@ export default function CdnEdgeSimulatorPanel() {
         </div>
       </div>
 
-      {/* Live Incoming Request Feed + Active Stats */}
+      {/* Request Feed / History + Active Stats */}
       <div className="cdn-two-col">
         <div className="cdn-section-block">
           <div className="cdn-section-head">
             <div>
-              <h3>Live Incoming Request Feed</h3>
-              <p className="muted">Most recent thumbnail requests evaluated against the {activePolicy} edge cache.</p>
+              <h3>{mode === 'manual' ? 'Manual Request History' : 'Live Incoming Request Feed'}</h3>
+              <p className="muted">
+                {mode === 'manual'
+                  ? `History of manually requested thumbnails evaluated against the ${activePolicy} edge cache.`
+                  : `Most recent thumbnail requests evaluated against the ${activePolicy} edge cache.`}
+              </p>
             </div>
           </div>
           <div className="request-feed-list">
             {recentFeedItems.length === 0 ? (
-              <div className="muted feed-empty">No requests processed yet. Press Start Simulation!</div>
+              <div className="muted feed-empty">
+                {mode === 'manual'
+                  ? 'No manual requests yet. Select a thumbnail below and click Request Thumbnail.'
+                  : 'No requests processed yet. Press Start Simulation!'}
+              </div>
             ) : (
               recentFeedItems.map((req) => {
                 const video = catalogById[req.videoId];
                 const stepTrace = activeTrace[req.step - 1];
                 const hit = stepTrace?.outcome === 'hit';
+                const evictedMeta = stepTrace?.evicted ? catalogById[stepTrace.evicted] : null;
                 return (
                   <div
                     key={`${req.step}-${req.videoId}`}
@@ -746,8 +948,21 @@ export default function CdnEdgeSimulatorPanel() {
                     <div className="feed-info">
                       <div className="feed-title">{video?.title || req.videoId}</div>
                       <div className="feed-sub">
-                        <span>{req.userId}</span> · <span>{req.location}</span> ·{' '}
-                        <span className="traffic-inline">{req.trafficType}</span>
+                        {mode === 'manual' ? (
+                          <>
+                            <code>{req.videoId}</code> ·{' '}
+                            <span className={hit ? 'text-green' : 'text-red'}>
+                              {hit
+                                ? 'Origin: Bypassed (Edge Hit)'
+                                : `Origin: Fetched (${video?.sizeKB || 128} KB)`}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span>{req.userId}</span> · <span>{req.location}</span> ·{' '}
+                            <span className="traffic-inline">{req.trafficType}</span>
+                          </>
+                        )}
                       </div>
                     </div>
                     <div className="feed-outcome">
@@ -755,7 +970,9 @@ export default function CdnEdgeSimulatorPanel() {
                         {hit ? 'EDGE CACHE HIT' : 'EDGE CACHE MISS'}
                       </span>
                       {stepTrace?.evicted && (
-                        <span className="evict-tag">evicted: {stepTrace.evicted}</span>
+                        <span className="evict-tag">
+                          evicted: {evictedMeta ? evictedMeta.title : stepTrace.evicted}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -771,7 +988,7 @@ export default function CdnEdgeSimulatorPanel() {
             <div>
               <h3>FIFO vs. LRU vs. LFU Comparison</h3>
               <p className="muted">
-                All three policies evaluated on the exact same {cursor}-request stream (capacity {capacity}).
+                All three policies evaluated on the exact same {activeCursor}-request stream (capacity {capacity}).
               </p>
             </div>
             {leaderPolicy && (
@@ -807,6 +1024,22 @@ export default function CdnEdgeSimulatorPanel() {
                   </div>
                   <div className="stat-metrics-grid">
                     <div>
+                      <span className="stat-label">Total Requests</span>
+                      <strong className="stat-value">{s.totalRequests}</strong>
+                    </div>
+                    <div>
+                      <span className="stat-label">Cache Hits</span>
+                      <strong className="stat-value text-green">{s.hits}</strong>
+                    </div>
+                    <div>
+                      <span className="stat-label">Cache Misses</span>
+                      <strong className="stat-value text-red">{s.misses}</strong>
+                    </div>
+                    <div>
+                      <span className="stat-label">Origin Requests</span>
+                      <strong className="stat-value">{s.originRequests}</strong>
+                    </div>
+                    <div>
                       <span className="stat-label">Hit Rate</span>
                       <strong className="stat-value text-green">{s.hitRate}%</strong>
                     </div>
@@ -815,17 +1048,13 @@ export default function CdnEdgeSimulatorPanel() {
                       <strong className="stat-value text-red">{s.missRate}%</strong>
                     </div>
                     <div>
-                      <span className="stat-label">Origin Requests</span>
-                      <strong className="stat-value">{s.originRequests}</strong>
-                    </div>
-                    <div>
                       <span className="stat-label">Evictions</span>
                       <strong className="stat-value">{s.evictionCount}</strong>
                     </div>
-                    <div className="stat-wide">
-                      <span className="stat-label">Est. Origin Bandwidth Saved</span>
+                    <div>
+                      <span className="stat-label">BW Saved</span>
                       <strong className="stat-value">
-                        {formatBandwidth(s.originBandwidthSavedKB)} ({s.bandwidthSavedPercent}% offloaded)
+                        {formatBandwidth(s.originBandwidthSavedKB)} ({s.bandwidthSavedPercent}%)
                       </strong>
                     </div>
                   </div>
@@ -849,7 +1078,7 @@ export default function CdnEdgeSimulatorPanel() {
         <CdnComparisonCharts
           statsByPolicy={statsByPolicy}
           tracesByPolicy={tracesByPolicy}
-          cursor={cursor}
+          cursor={activeCursor}
         />
       </div>
 
@@ -859,7 +1088,9 @@ export default function CdnEdgeSimulatorPanel() {
           <div>
             <h3>Streaming Video Thumbnail Gallery ({filteredCatalog.length} titles)</h3>
             <p className="muted">
-              Mock Netflix / Hotstar catalog served by the origin server. Click <strong>Request Thumbnail</strong> to test a manual edge request.
+              {mode === 'manual'
+                ? 'Click any thumbnail card to select it, then click Request Thumbnail to send one request to the edge cache.'
+                : 'Mock Netflix / Hotstar catalog served by the origin server. Click Request Thumbnail to test a manual edge request.'}
             </p>
           </div>
           <div className="gallery-filters">
@@ -876,14 +1107,70 @@ export default function CdnEdgeSimulatorPanel() {
           </div>
         </div>
 
+        {mode === 'manual' && (
+          <div className="gallery-manual-toolbar">
+            <div className="gallery-manual-status">
+              {selectedManualVideo ? (
+                <>
+                  <span>Selected:</span> <strong>{selectedManualVideo.title}</strong>{' '}
+                  <code>({selectedManualVideo.id})</code>
+                  <span
+                    className={`cache-status-pill ${
+                      cachedKeySet.has(selectedManualVideo.id) ? 'status-cached' : 'status-uncached'
+                    }`}
+                  >
+                    {cachedKeySet.has(selectedManualVideo.id) ? 'Cached' : 'Not Cached'}
+                  </span>
+                </>
+              ) : (
+                <span className="muted">Click any thumbnail card below to select it.</span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn-primary btn-request-prominent"
+              disabled={!selectedManualVideo || manualSubmitting}
+              onClick={handleManualModeRequest}
+            >
+              {manualSubmitting ? 'Requesting...' : 'Request Thumbnail'}
+            </button>
+          </div>
+        )}
+
         <div className="thumbnail-gallery-grid">
           {filteredCatalog.map((video) => {
             const isCached = cachedKeySet.has(video.id);
+            const isSelected = mode === 'manual' && selectedVideoId === video.id;
             return (
-              <div key={video.id} className={`gallery-card ${isCached ? 'gallery-cached' : ''}`}>
+              <div
+                key={video.id}
+                className={`gallery-card ${isCached ? 'gallery-cached' : ''} ${
+                  mode === 'manual' ? 'gallery-selectable' : ''
+                } ${isSelected ? 'gallery-selected' : ''}`}
+                onClick={mode === 'manual' ? () => setSelectedVideoId(video.id) : undefined}
+                role={mode === 'manual' ? 'button' : undefined}
+                tabIndex={mode === 'manual' ? 0 : undefined}
+                onKeyDown={
+                  mode === 'manual'
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedVideoId(video.id);
+                        }
+                      }
+                    : undefined
+                }
+              >
                 <div className="gallery-thumb-box">
                   <ThumbnailImage video={video} className="gallery-thumb-img" />
-                  {isCached && <span className="cached-overlay-pill">CACHED ({activePolicy})</span>}
+                  <span
+                    className={`gallery-cache-badge ${
+                      isCached ? 'badge-is-cached' : 'badge-not-cached'
+                    }`}
+                  >
+                    {isCached ? `Cached (${activePolicy})` : 'Not Cached'}
+                  </span>
+                  {isSelected && <span className="selected-overlay-pill">SELECTED</span>}
                 </div>
                 <div className="gallery-card-body">
                   <div className="gallery-cat-row">
@@ -897,13 +1184,19 @@ export default function CdnEdgeSimulatorPanel() {
                     <code>{video.id}</code>
                     <span>{video.sizeKB} KB</span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-gallery-req"
-                    onClick={() => handleManualRequest(video)}
-                  >
-                    Request Thumbnail
-                  </button>
+                  {mode === 'manual' ? (
+                    <div className="gallery-select-hint">
+                      {isSelected ? 'Selected for next request' : 'Click card to select'}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-gallery-req"
+                      onClick={() => handleAutoGalleryRequest(video)}
+                    >
+                      Request Thumbnail
+                    </button>
+                  )}
                 </div>
               </div>
             );

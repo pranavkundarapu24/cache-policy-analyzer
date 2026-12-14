@@ -100,3 +100,32 @@ test('GET /api/cdn/catalog, POST /api/cdn/workload, and POST /api/cdn/simulate w
     assert.equal(simData.results.LRU.originRequests, simData.results.LRU.misses);
   });
 });
+
+test('POST /api/cdn/simulate handles single manual request and repeated cache hit accurately', async () => {
+  await withServer(async (baseUrl) => {
+    const firstRes = await fetch(`${baseUrl}/api/cdn/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ capacity: 3, sequence: ['panchayat-s3'] }),
+    });
+    assert.equal(firstRes.status, 200);
+    const firstData = await firstRes.json();
+    assert.equal(firstData.results.LRU.finalCache.length, 1);
+    assert.equal(firstData.results.LRU.finalCache[0].key, 'panchayat-s3');
+    assert.equal(firstData.results.LRU.misses, 1);
+    assert.equal(firstData.results.LRU.hits, 0);
+
+    const repeatRes = await fetch(`${baseUrl}/api/cdn/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ capacity: 3, sequence: ['panchayat-s3', 'panchayat-s3'] }),
+    });
+    assert.equal(repeatRes.status, 200);
+    const repeatData = await repeatRes.json();
+    assert.equal(repeatData.results.LRU.finalCache.length, 1);
+    assert.equal(repeatData.results.LRU.hits, 1);
+    assert.equal(repeatData.results.LRU.misses, 1);
+    assert.equal(repeatData.results.LRU.hitRate, 50);
+    assert.equal(repeatData.results.LRU.trace[1].outcome, 'hit');
+  });
+});
