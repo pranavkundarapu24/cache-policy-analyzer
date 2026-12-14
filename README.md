@@ -130,11 +130,10 @@ Here, C represents the maximum cache capacity.
 
 ## 5. Algorithm Comparison and Trade-offs
 
-| Algorithm | Advantages                          | Disadvantages                       |
-| --------- | ----------------------------------- | ----------------------------------- |
-| FIFO      | Simple and low overhead             | Ignores recency and frequency       |
-| LRU       | Adapts to recent access patterns    | Older popular items may be evicted  |
-| LFU       | Preserves frequently accessed items | May retain outdated popular content |
+Algorithm | Requests | Hits  | Misses | Hit Ratio
+FIFO      | 20000    | 13684 | 6316   | 68.42%
+LRU       | 20000    | 15608 | 4392   | 78.04%
+LFU       | 20000    | 1311  | 18689  | 6.55%
 
 ### Which Algorithm Is Better?
 
