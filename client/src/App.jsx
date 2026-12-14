@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { fetchHealth } from './api.js';
 import SimulatorPanel from './components/SimulatorPanel.jsx';
 import BenchmarkPanel from './components/BenchmarkPanel.jsx';
+import CdnEdgeSimulatorPanel from './components/CdnEdgeSimulatorPanel.jsx';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('simulator');
+  const [activeTab, setActiveTab] = useState('cdn');
   const [health, setHealth] = useState({ status: 'checking' });
 
   useEffect(() => {
@@ -30,6 +31,13 @@ export default function App() {
       <nav className="tabs">
         <button
           type="button"
+          className={activeTab === 'cdn' ? 'tab active' : 'tab'}
+          onClick={() => setActiveTab('cdn')}
+        >
+          CDN Edge Cache Simulator
+        </button>
+        <button
+          type="button"
           className={activeTab === 'simulator' ? 'tab active' : 'tab'}
           onClick={() => setActiveTab('simulator')}
         >
@@ -44,7 +52,11 @@ export default function App() {
         </button>
       </nav>
 
-      <main>{activeTab === 'simulator' ? <SimulatorPanel /> : <BenchmarkPanel />}</main>
+      <main>
+        {activeTab === 'cdn' && <CdnEdgeSimulatorPanel />}
+        {activeTab === 'simulator' && <SimulatorPanel />}
+        {activeTab === 'benchmarks' && <BenchmarkPanel />}
+      </main>
     </div>
   );
 }

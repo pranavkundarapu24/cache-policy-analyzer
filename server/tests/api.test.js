@@ -68,3 +68,35 @@ test('POST /api/benchmark runs live workloads and returns winner gaps', async ()
     assert.equal(zipfian.winner, 'LFU');
   });
 });
+
+test('GET /api/cdn/catalog, POST /api/cdn/workload, and POST /api/cdn/simulate work end-to-end', async () => {
+  await withServer(async (baseUrl) => {
+    const catRes = await fetch(`${baseUrl}/api/cdn/catalog`);
+    assert.equal(catRes.status, 200);
+    const catData = await catRes.json();
+    assert.ok(Array.isArray(catData.catalog) && catData.catalog.length >= 16);
+    assert.ok(Array.isArray(catData.profiles) && catData.profiles.length >= 4);
+
+    const wlRes = await fetch(`${baseUrl}/api/cdn/workload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile: 'trending-spike', requestCount: 60, seed: 42 }),
+    });
+    assert.equal(wlRes.status, 200);
+    const wlData = await wlRes.json();
+    assert.equal(wlData.requestCount, 60);
+    assert.equal(wlData.sequence.length, 60);
+
+    const simRes = await fetch(`${baseUrl}/api/cdn/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ capacity: 4, sequence: wlData.sequence }),
+    });
+    assert.equal(simRes.status, 200);
+    const simData = await simRes.json();
+    assert.equal(simData.capacity, 4);
+    assert.equal(simData.requestCount, 60);
+    assert.ok(simData.results.FIFO && simData.results.LRU && simData.results.LFU);
+    assert.equal(simData.results.LRU.originRequests, simData.results.LRU.misses);
+  });
+});

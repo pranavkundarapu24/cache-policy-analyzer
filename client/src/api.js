@@ -33,3 +33,21 @@ export function runBenchmarks({ capacity, totalRequests, catalogSize }) {
     body: JSON.stringify({ capacity, totalRequests, catalogSize }),
   });
 }
+
+export function fetchCdnCatalog() {
+  return requestJson('/api/cdn/catalog');
+}
+
+export function generateCdnWorkload({ profile, requestCount, seed }) {
+  return requestJson('/api/cdn/workload', {
+    method: 'POST',
+    body: JSON.stringify({ profile, requestCount, seed }),
+  });
+}
+
+export function runCdnSimulation({ capacity, sequence }) {
+  return requestJson('/api/cdn/simulate', {
+    method: 'POST',
+    body: JSON.stringify({ capacity, sequence }),
+  });
+}

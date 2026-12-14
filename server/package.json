@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test tests/cachePolicies.test.js tests/workloadsAndBenchmarks.test.js",
+    "test": "node --test tests/cachePolicies.test.js tests/workloadsAndBenchmarks.test.js tests/cdnEdgeSimulator.test.js",
     "test:api": "node --test tests/api.test.js",
     "benchmark": "node src/benchmark/runBenchmarks.js"
   },

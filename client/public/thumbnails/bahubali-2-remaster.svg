@@ -1,0 +1,31 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 360' width='640' height='360'>
+  <defs>
+    <linearGradient id='bg' x1='0%' y1='0%' x2='100%' y2='100%'>
+      <stop offset='0%' stop-color='#1c1917'/>
+      <stop offset='60%' stop-color='#0f172a'/>
+      <stop offset='100%' stop-color='#b45309' stop-opacity='0.85'/>
+    </linearGradient>
+    <linearGradient id='scrim' x1='0%' y1='0%' x2='0%' y2='100%'>
+      <stop offset='0%' stop-color='#000000' stop-opacity='0.1'/>
+      <stop offset='100%' stop-color='#000000' stop-opacity='0.82'/>
+    </linearGradient>
+  </defs>
+  <rect width='640' height='360' fill='url(#bg)'/>
+  
+      <circle cx='490' cy='120' r='125' fill='#b45309' opacity='0.24'/>
+      <circle cx='490' cy='120' r='70' stroke='#b45309' stroke-width='3' fill='none' opacity='0.55'/>
+      <circle cx='490' cy='120' r='30' fill='#b45309' opacity='0.45'/>
+      <polygon points='482,106 482,134 508,120' fill='#ffffff' opacity='0.9'/>
+      <rect x='0' y='0' width='640' height='22' fill='#000000' opacity='0.45'/>
+      <rect x='0' y='338' width='640' height='22' fill='#000000' opacity='0.45'/>
+    
+  <rect width='640' height='360' fill='url(#scrim)'/>
+  <rect x='28' y='28' width='146' height='32' rx='8' fill='#b45309'/>
+  <text x='101' y='49' text-anchor='middle' font-family='Inter,system-ui,sans-serif' font-size='14' font-weight='800' fill='#ffffff'>HD</text>
+  <rect x='524' y='28' width='88' height='30' rx='6' fill='#000000' fill-opacity='0.65' stroke='#ffffff' stroke-opacity='0.25'/>
+  <text x='568' y='48' text-anchor='middle' font-family='Inter,system-ui,sans-serif' font-size='13' font-weight='700' fill='#f8fafc'>2h 47m</text>
+  <text x='30' y='230' font-family='Inter,system-ui,sans-serif' font-size='15' font-weight='700' letter-spacing='1.2' fill='#cbd5e1'>MOVIES · 2017</text>
+  <text x='30' y='268' font-family='Inter,system-ui,sans-serif' font-size='28' font-weight='800' fill='#ffffff'>Baahubali 2</text>
+  <text x='30' y='304' font-family='Inter,system-ui,sans-serif' font-size='28' font-weight='800' fill='#ffffff'>· Remastered</text>
+  <text x='30' y='336' font-family='monospace' font-size='13' fill='#94a3b8'>ID: bahubali-2-remaster · 118 KB</text>
+</svg>

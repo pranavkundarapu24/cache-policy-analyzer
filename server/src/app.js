@@ -6,6 +6,9 @@ import cors from 'cors';
 import { comparePolicies, POLICY_NAMES } from './core/simulator.js';
 import { DEMO_PRESETS } from './workloads/presets.js';
 import { runAllBenchmarks } from './benchmark/benchmarkRunner.js';
+import { CDN_VIDEO_CATALOG, CDN_CATEGORIES } from './workloads/cdnCatalog.js';
+import { CDN_WORKLOAD_PROFILES, generateCdnWorkload } from './workloads/cdnWorkloadGenerator.js';
+import { runCdnEdgeComparison } from './workloads/cdnSimulator.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../../client/dist');
@@ -109,6 +112,79 @@ export function createApp() {
       return res.json(report);
     } catch (err) {
       return res.status(500).json({ error: err.message || 'Benchmark failed.' });
+    }
+  });
+
+  /**
+   * GET /api/cdn/catalog
+   * Returns mock streaming thumbnail catalog, categories, and workload profiles.
+   */
+  app.get('/api/cdn/catalog', (_req, res) => {
+    res.json({
+      catalog: CDN_VIDEO_CATALOG,
+      categories: CDN_CATEGORIES,
+      profiles: CDN_WORKLOAD_PROFILES,
+    });
+  });
+
+  /**
+   * POST /api/cdn/workload
+   * Body: { profile?: string, requestCount?: number, seed?: number }
+   */
+  app.post('/api/cdn/workload', (req, res) => {
+    try {
+      const { profile = 'prime-time', requestCount = 80, seed } = req.body ?? {};
+      const parsedCount = Number(requestCount);
+      if (!Number.isInteger(parsedCount) || parsedCount < 10 || parsedCount > 400) {
+        return res.status(400).json({
+          error: 'requestCount must be an integer between 10 and 400.',
+        });
+      }
+      const workload = generateCdnWorkload({
+        profile,
+        requestCount: parsedCount,
+        seed: seed !== undefined ? Number(seed) : undefined,
+      });
+      return res.json(workload);
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'Failed to generate CDN workload.' });
+    }
+  });
+
+  /**
+   * POST /api/cdn/simulate
+   * Body: { capacity: number, sequence: string[] }
+   */
+  app.post('/api/cdn/simulate', (req, res) => {
+    try {
+      const { capacity, sequence } = req.body ?? {};
+      const parsedCapacity = Number(capacity);
+      if (!Number.isInteger(parsedCapacity) || parsedCapacity < 0 || parsedCapacity > 1000) {
+        return res.status(400).json({
+          error: 'capacity must be an integer between 0 and 1000.',
+        });
+      }
+
+      const normalizedSequence = Array.isArray(sequence)
+        ? sequence.map((item) => String(item).trim()).filter(Boolean)
+        : null;
+
+      if (!normalizedSequence || normalizedSequence.length === 0) {
+        return res.status(400).json({
+          error: 'sequence must be a non-empty array of video IDs.',
+        });
+      }
+
+      if (normalizedSequence.length > 500) {
+        return res.status(400).json({
+          error: 'sequence exceeds CDN visual simulation limit of 500 requests.',
+        });
+      }
+
+      const report = runCdnEdgeComparison(parsedCapacity, normalizedSequence);
+      return res.json(report);
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'CDN simulation failed.' });
     }
   });
 

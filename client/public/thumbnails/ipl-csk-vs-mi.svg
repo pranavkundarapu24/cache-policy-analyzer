@@ -1,0 +1,32 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 360' width='640' height='360'>
+  <defs>
+    <linearGradient id='bg' x1='0%' y1='0%' x2='100%' y2='100%'>
+      <stop offset='0%' stop-color='#1e3a8a'/>
+      <stop offset='60%' stop-color='#0f172a'/>
+      <stop offset='100%' stop-color='#eab308' stop-opacity='0.85'/>
+    </linearGradient>
+    <linearGradient id='scrim' x1='0%' y1='0%' x2='0%' y2='100%'>
+      <stop offset='0%' stop-color='#000000' stop-opacity='0.1'/>
+      <stop offset='100%' stop-color='#000000' stop-opacity='0.82'/>
+    </linearGradient>
+  </defs>
+  <rect width='640' height='360' fill='url(#bg)'/>
+  
+      <circle cx='520' cy='60' r='110' fill='#eab308' opacity='0.22'/>
+      <path d='M40 310 Q320 230 600 310 L600 360 L40 360 Z' fill='#15803d' opacity='0.35'/>
+      <rect x='470' y='130' width='6' height='95' rx='3' fill='#e2e8f0' opacity='0.65'/>
+      <rect x='484' y='130' width='6' height='95' rx='3' fill='#e2e8f0' opacity='0.65'/>
+      <rect x='498' y='130' width='6' height='95' rx='3' fill='#e2e8f0' opacity='0.65'/>
+      <rect x='468' y='127' width='38' height='5' rx='2' fill='#facc15' opacity='0.8'/>
+      <circle cx='420' cy='115' r='16' fill='#ef4444' opacity='0.85'/>
+    
+  <rect width='640' height='360' fill='url(#scrim)'/>
+  <rect x='28' y='28' width='146' height='32' rx='8' fill='#eab308'/>
+  <text x='101' y='49' text-anchor='middle' font-family='Inter,system-ui,sans-serif' font-size='14' font-weight='800' fill='#ffffff'>HOT</text>
+  <rect x='524' y='28' width='88' height='30' rx='6' fill='#000000' fill-opacity='0.65' stroke='#ffffff' stroke-opacity='0.25'/>
+  <text x='568' y='48' text-anchor='middle' font-family='Inter,system-ui,sans-serif' font-size='13' font-weight='700' fill='#f8fafc'>09:45</text>
+  <text x='30' y='230' font-family='Inter,system-ui,sans-serif' font-size='15' font-weight='700' letter-spacing='1.2' fill='#cbd5e1'>CRICKET HIGHLIGHTS · 2026</text>
+  <text x='30' y='268' font-family='Inter,system-ui,sans-serif' font-size='28' font-weight='800' fill='#ffffff'>IPL Thriller: CSK vs</text>
+  <text x='30' y='304' font-family='Inter,system-ui,sans-serif' font-size='28' font-weight='800' fill='#ffffff'>MI Last-Over Finish</text>
+  <text x='30' y='336' font-family='monospace' font-size='13' fill='#94a3b8'>ID: ipl-csk-vs-mi · 142 KB</text>
+</svg>
